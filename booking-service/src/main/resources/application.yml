@@ -1,0 +1,50 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: booking-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/bookingdb}
+    username: ${DB_USER:resort}
+    password: ${DB_PASSWORD:resort}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    port: 5672
+    username: ${RABBIT_USER:resort}
+    password: ${RABBIT_PASSWORD:resort}
+    template:
+      retry:
+        enabled: true
+        max-attempts: 4
+        initial-interval: 1s
+        multiplier: 2
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  booking:
+    payment-window-minutes: ${PAYMENT_WINDOW_MINUTES:15}
+    expiry-check-ms: 60000

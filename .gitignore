@@ -1,0 +1,23 @@
+# Build output
+target/
+dist/
+.angular/
+node_modules/
+*.class
+
+# IDE and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local configuration and logs. Never commit real secrets.
+.env
+.env.*
+!.env.example
+*.log
+logs.txt
+
+# Photos uploaded through the admin screen when running locally
+uploads/

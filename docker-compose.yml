@@ -1,0 +1,179 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: resort
+      POSTGRES_PASSWORD: resort
+      POSTGRES_DB: resort
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U resort -d resort"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: resort
+      RABBITMQ_DEFAULT_PASS: resort
+      RABBITMQ_ERLANG_COOKIE: resort-dev-cookie
+    ports:
+      - "5672:5672"     # AMQP, for running services outside Docker
+      - "15672:15672"   # management UI (resort / resort)
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      # "ping" passes before the AMQP port is open; this waits until clients can really connect.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 15s
+      retries: 30
+      start_period: 60s
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "1025:1025"     # SMTP, for running services outside Docker
+      - "8025:8025"     # web UI that shows every email the platform sends
+
+  discovery-server:
+    build:
+      context: .
+      args:
+        MODULE: discovery-server
+    ports:
+      - "8761:8761"
+
+  auth-service:
+    build:
+      context: .
+      args:
+        MODULE: auth-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/authdb
+      DB_USER: resort
+      DB_PASSWORD: resort
+      EUREKA_URL: http://discovery-server:8761/eureka
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-0123456789}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@resort.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: resort
+      RABBIT_PASSWORD: resort
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+
+  inventory-service:
+    build:
+      context: .
+      args:
+        MODULE: inventory-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/inventorydb
+      DB_USER: resort
+      DB_PASSWORD: resort
+      EUREKA_URL: http://discovery-server:8761/eureka
+      UPLOADS_DIR: /data/uploads
+    volumes:
+      - roomuploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+
+  booking-service:
+    build:
+      context: .
+      args:
+        MODULE: booking-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/bookingdb
+      DB_USER: resort
+      DB_PASSWORD: resort
+      EUREKA_URL: http://discovery-server:8761/eureka
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: resort
+      RABBIT_PASSWORD: resort
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+
+  payment-service:
+    build:
+      context: .
+      args:
+        MODULE: payment-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/paymentdb
+      DB_USER: resort
+      DB_PASSWORD: resort
+      EUREKA_URL: http://discovery-server:8761/eureka
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: resort
+      RABBIT_PASSWORD: resort
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      discovery-server:
+        condition: service_started
+
+  notification-service:
+    build:
+      context: .
+      args:
+        MODULE: notification-service
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: resort
+      RABBIT_PASSWORD: resort
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      discovery-server:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: .
+      args:
+        MODULE: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_URL: http://discovery-server:8761/eureka
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-0123456789}
+    depends_on:
+      - discovery-server
+      - auth-service
+      - inventory-service
+      - booking-service
+      - payment-service
+
+volumes:
+  pgdata:
+  rabbitmqdata:
+  roomuploads:
