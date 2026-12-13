@@ -27,6 +27,11 @@ if [[ -n "$schema" && -n "${DATABASE_URL:-}" && -z "${DB_URL:-}" ]]; then
   DB_USER="$(decode "${creds%%:*}")"
   DB_PASSWORD="$(decode "${creds#*:}")"
   export DB_USER DB_PASSWORD
+
+  # Set the schema explicitly too: some hosts (such as Neon) can drop the URL's currentSchema.
+  export SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL="SET search_path TO ${schema}, public"
+  export SPRING_FLYWAY_DEFAULTSCHEMA="$schema"
+  export SPRING_JPA_PROPERTIES_HIBERNATE_DEFAULT_SCHEMA="$schema"
 fi
 
 if [[ -n "${PORT:-}" ]]; then export SERVER_PORT="$PORT"; fi
