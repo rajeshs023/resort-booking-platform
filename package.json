@@ -1,0 +1,14 @@
+{
+  "name": "rysen-stays-database",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Database schema generation and migrations for the Rysen Stays backend",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "generate": "node database/generate.js",
+    "migrate": "node database/migrate.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

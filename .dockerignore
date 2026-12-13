@@ -4,3 +4,6 @@
 *.iml
 frontend
 logs.txt
+
+**/node_modules
+.env

@@ -10,4 +10,7 @@ FROM eclipse-temurin:17-jre
 ARG MODULE
 WORKDIR /app
 COPY --from=build /workspace/${MODULE}/target/*.jar app.jar
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENV MODULE=${MODULE}
+COPY docker/entrypoint.sh /app/entrypoint.sh
+RUN sed -i 's/\r$//' /app/entrypoint.sh
+ENTRYPOINT ["bash", "/app/entrypoint.sh"]
