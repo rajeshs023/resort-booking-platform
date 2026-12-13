@@ -1,0 +1,109 @@
+# Production: one server, database on Neon. Run: docker compose -f docker-compose.prod.yml up -d
+x-common: &common
+  restart: unless-stopped
+  logging:
+    options: { max-size: "10m", max-file: "3" }
+
+x-java: &java
+  JAVA_TOOL_OPTIONS: "-Xmx256m -XX:+UseSerialGC"
+  EUREKA_URL: http://discovery-server:8761/eureka
+
+x-rabbit: &rabbit
+  RABBIT_HOST: rabbitmq
+  RABBIT_USER: resort
+  RABBIT_PASSWORD: ${RABBIT_PASSWORD:?set RABBIT_PASSWORD in .env}
+
+x-db: &db
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+
+services:
+  caddy:
+    <<: *common
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${SITE_ADDRESS:?set SITE_ADDRESS in .env} --to api-gateway:8080
+    volumes: [caddydata:/data]
+    depends_on: [api-gateway]
+
+  rabbitmq:
+    <<: *common
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: resort
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?set RABBIT_PASSWORD in .env}
+    volumes: [rabbitmqdata:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 15s
+      retries: 30
+      start_period: 60s
+
+  discovery-server:
+    <<: *common
+    build: { context: ., args: { MODULE: discovery-server } }
+    environment:
+      <<: [*java]
+
+  auth-service:
+    <<: *common
+    build: { context: ., args: { MODULE: auth-service } }
+    environment:
+      <<: [*java, *db, *rabbit]
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?set SEED_ADMIN_EMAIL in .env}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD in .env}
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  inventory-service:
+    <<: *common
+    build: { context: ., args: { MODULE: inventory-service } }
+    environment:
+      <<: [*java, *db]
+      UPLOADS_DIR: /data/uploads
+    volumes: [roomuploads:/data/uploads]
+
+  booking-service:
+    <<: *common
+    build: { context: ., args: { MODULE: booking-service } }
+    environment:
+      <<: [*java, *db, *rabbit]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  payment-service:
+    <<: *common
+    build: { context: ., args: { MODULE: payment-service } }
+    environment:
+      <<: [*java, *db, *rabbit]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  notification-service:
+    <<: *common
+    build: { context: ., args: { MODULE: notification-service } }
+    environment:
+      <<: [*java, *rabbit]
+      MAIL_HOST: ${MAIL_HOST:?set MAIL_HOST in .env}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      SPRING_MAIL_USERNAME: ${MAIL_USERNAME:?set MAIL_USERNAME in .env}
+      SPRING_MAIL_PASSWORD: ${MAIL_PASSWORD:?set MAIL_PASSWORD in .env}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  api-gateway:
+    <<: *common
+    build: { context: ., args: { MODULE: api-gateway } }
+    environment:
+      <<: [*java]
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+
+volumes:
+  caddydata:
+  rabbitmqdata:
+  roomuploads:
