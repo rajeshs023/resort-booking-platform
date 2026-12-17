@@ -1,5 +1,6 @@
 package com.resortbooking.booking.inventory;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -15,8 +16,15 @@ public class InventoryClient {
 
     private final RestClient restClient;
 
-    public InventoryClient(@LoadBalanced RestClient.Builder builder) {
-        this.restClient = builder.baseUrl("http://inventory-service").build();
+    /**
+     * With INVENTORY_SERVICE_URL set (for example on Render, where there is no Eureka) the service is called
+     * directly at that address. Otherwise the name "inventory-service" is resolved through Eureka.
+     */
+    public InventoryClient(@LoadBalanced RestClient.Builder loadBalanced,
+                           @Value("${app.services.inventory-url:}") String inventoryUrl) {
+        this.restClient = inventoryUrl.isBlank()
+                ? loadBalanced.baseUrl("http://inventory-service").build()
+                : RestClient.builder().baseUrl(inventoryUrl.strip().replaceAll("/+$", "")).build();
     }
 
     public RoomInfo getRoom(UUID roomId) {

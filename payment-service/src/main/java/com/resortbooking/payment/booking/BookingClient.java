@@ -1,5 +1,6 @@
 package com.resortbooking.payment.booking;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -19,8 +20,15 @@ public class BookingClient {
 
     private final RestClient client;
 
-    public BookingClient(RestClient.Builder loadBalanced) {
-        this.client = loadBalanced.baseUrl("http://booking-service").build();
+    /**
+     * With BOOKING_SERVICE_URL set (for example on Render, where there is no Eureka) the service is called
+     * directly at that address. Otherwise the name "booking-service" is resolved through Eureka.
+     */
+    public BookingClient(RestClient.Builder loadBalanced,
+                         @Value("${app.services.booking-url:}") String bookingUrl) {
+        this.client = bookingUrl.isBlank()
+                ? loadBalanced.baseUrl("http://booking-service").build()
+                : RestClient.builder().baseUrl(bookingUrl.strip().replaceAll("/+$", "")).build();
     }
 
     public BookingInfo getBooking(UUID bookingId, UUID userId, String roles) {

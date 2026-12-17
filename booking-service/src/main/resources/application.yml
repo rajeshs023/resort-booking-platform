@@ -45,6 +45,9 @@ management:
         include: health,info
 
 app:
+  services:
+    # Leave empty to find inventory-service through Eureka (docker compose). Set to its URL to call it directly.
+    inventory-url: ${INVENTORY_SERVICE_URL:}
   booking:
     payment-window-minutes: ${PAYMENT_WINDOW_MINUTES:15}
     expiry-check-ms: 60000
