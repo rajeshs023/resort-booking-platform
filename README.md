@@ -1,121 +1,116 @@
-<p align="center">
-  <img src="frontend/public/favicon.svg" alt="Rysen Stays" width="72" />
-</p>
+# Resort \& Hotel Booking Platform
 
-<h1 align="center">Rysen Stays</h1>
+Microservices-based booking platform built with Java 17, Spring Boot 3, Spring Cloud, PostgreSQL and Docker.
 
-<p align="center">
-  Book rooms, suites and private villas by the sea.<br/>
-  A booking platform with a guest website, an admin area and a Spring Boot microservice backend.
-</p>
+> \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*Status: Phase 1 (foundation).\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\* Booking, payment, notification and the Angular UI come in later phases.
 
-![Home page](docs/screenshots/home.jpg)
+## Architecture (Phase 1)
 
-## What it does
-
-**For guests**
-- Search and filter stays, with live availability for your dates and a price total before you commit
-- Photo grid and full-screen photo viewer on every stay
-- Reserve a room, held for 15 minutes while you pay by card
-- Booking confirmation by email, add to calendar, trip history, cancellation
-- Saved stays, optional email-code two-factor sign-in
-
-**For admins**
-- Overview of bookings, revenue, tonight's occupancy and the next arrivals
-- Search, filter and cancel any booking, with its full history
-- Add and edit rooms, photos, amenities and prices, hide a room and put it back on sale
-
-**Under the hood**
-- Database-level protection against double booking (PostgreSQL exclusion constraint)
-- Booking and payment flow as an event-driven saga over RabbitMQ
-- JWT checked at one gateway, role rules enforced there, database per service
-
-| | |
-|---|---|
-| ![Stay page](docs/screenshots/stay-detail.jpg) | ![Photo viewer](docs/screenshots/photo-viewer.jpg) |
-| ![Sign in](docs/screenshots/sign-in-admin.jpg) | ![Admin overview](docs/screenshots/admin-overview.jpg) |
-
-*Screenshots use sample data.*
-
-## Run it
-
-You need Docker with Compose. Nothing else.
-
-```bash
-git clone https://github.com/rajeshs023/resort-booking-platform.git
-cd resort-booking-platform
-cp .env.example .env          # on Windows PowerShell: Copy-Item .env.example .env
-docker compose up --build
+```
+Client ──► API Gateway (8080) ──► auth-service (8081)       ──► authdb
+              │  JWT validation   └► inventory-service (8082) ──► inventorydb
+              └─ Eureka discovery-server (8761)
 ```
 
-The first build takes several minutes. When it settles, open **http://localhost:4200**.
+|Service|Responsibility|
+|-|-|
+|`discovery-server`|Eureka service registry|
+|`api-gateway`|Single entry point; validates JWTs, enforces ADMIN on room writes, forwards `X-User-Id` / `X-User-Roles`|
+|`auth-service`|Register, login, BCrypt password hashing, JWT issuing, roles (GUEST, STAFF, ADMIN)|
+|`inventory-service`|Rooms CRUD (soft delete) and search by type, capacity and price|
 
-| What | Address |
-|---|---|
-| Website | http://localhost:4200 |
-| Test emails (sign-in codes, confirmations) | http://localhost:8025 |
-| Service registry | http://localhost:8761 |
-| API gateway | http://localhost:8080 |
+Design decisions
 
-### Sign in and try it
+* Database per service, PostgreSQL schema managed with Flyway (`ddl-auto: validate`).
+* JWT is validated once at the gateway. Downstream services trust the gateway headers, so **only the gateway is exposed** in `docker-compose.yml`.
+* Client-supplied `X-User-\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\*` headers are stripped at the gateway to prevent spoofing.
+* Public self-registration always creates a `GUEST`. A dev admin is seeded on startup (disable with `SEED\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\_ADMIN\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\_ENABLED=false`).
 
-| Role | Login |
-|---|---|
-| **Admin** | `admin@resort.local` / `Admin@12345` (use the **Admin** tab on the sign-in page) |
-| **Guest** | Create your own at `/register`. There is no shared guest login. |
+## Prerequisites
 
-Pay with the test card `4242 4242 4242 4242` (any future date, any 3 digits). No real money moves.
-Step-by-step tours for both roles are in the **[user and admin guide](docs/GUIDE.md)**.
+* JDK 17+, Maven 3.9+, Docker with Compose
 
-## Develop
-
-**Backend** (Java 17, Maven 3.9). Start the infrastructure, then run the services from your IDE or Maven:
+## Run unit tests
 
 ```bash
-docker compose up -d postgres rabbitmq mailpit
 mvn test
 ```
 
-Run `discovery-server` first, then `auth-service`, `inventory-service`, `booking-service`, `payment-service`,
-`notification-service` and finally `api-gateway`. Each service has defaults that point at the containers above.
-
-**Frontend** (Node 18.19+):
+## Run everything with Docker
 
 ```bash
-cd frontend
-npm install
-npm start                      # http://localhost:4200, proxies /api to the gateway on :8080
+cp .env.example .env        # then set a real JWT\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\_SECRET (32+ chars)
+docker compose up --build
 ```
 
-Switches that change how the app behaves live in `frontend/src/app/core/brand.ts`: `DEMO_MODE` (the demo guide on
-the sign-in page), `PAYMENT_SANDBOX` and `DEV_MAILBOX_URL`.
+Eureka dashboard: http://localhost:8761  |  Gateway: http://localhost:8080
 
-## Project layout
+## Try it
 
+```bash
+# register a guest
+curl -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\
+  -d '{"email":"guest@example.com","password":"Password123","fullName":"Guest One"}'
+
+# login as the seeded admin and capture the token
+TOKEN=$(curl -s -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\
+  -d '{"email":"admin@resort.local","password":"Admin@12345"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\["accessToken"])')
+
+# browse rooms (public)
+curl 'localhost:8080/api/rooms?type=DELUXE\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\&minCapacity=2\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\&maxPrice=7000'
+
+# create a room (admin only)
+curl -X POST localhost:8080/api/rooms -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\
+  -d '{"roomNumber":"401","type":"SUITE","description":"Sky suite","capacity":4,"pricePerNight":12000}'
+
+# same call without a token -> 401, with a guest token -> 403
 ```
-api-gateway/           entry point, JWT validation, role rules
-auth-service/          accounts, sign-in, two-factor codes
-inventory-service/     rooms, photos, amenities, search
-booking-service/       reservations, payment hold, history
-payment-service/       simulated card gateway
-notification-service/  emails from events
-discovery-server/      Eureka
-frontend/              Angular web app and its nginx image
-docs/                  guide, architecture, screenshots
+
+## Run services locally without Docker
+
+Start Postgres (`docker compose up postgres`), then in separate terminals:
+
+```bash
+mvn -pl discovery-server spring-boot:run
+mvn -pl auth-service spring-boot:run
+mvn -pl inventory-service spring-boot:run
+mvn -pl api-gateway spring-boot:run
 ```
 
-More detail: **[architecture](docs/ARCHITECTURE.md)**.
+Swagger UI: http://localhost:8081/swagger-ui.html (auth) and http://localhost:8082/swagger-ui.html (inventory).
 
-## Before using it for real
+## Roadmap
 
-This is a complete working product with development settings. Payments are simulated, cancellations do not refund,
-and the seeded administrator password is public. **[SECURITY.md](SECURITY.md)** lists what to change before you deploy.
+1. Phase 2: booking-service (reservations, date-range availability, optimistic locking to prevent double-booking, booking event timeline)
+2. Phase 3: payment-service (test mode) and notification-service (events via RabbitMQ or Kafka)
+3. Phase 4: OTP/MFA login, Angular guest booking flow and admin dashboard
+4. Phase 5: integration tests (Testcontainers), GitHub Actions CI, architecture diagram and screenshots
 
-## Photography
 
-The room, hero and sign-in photographs in `frontend/public/images` are AI-generated for this project. Replace them with
-your own property photos through **Admin > Rooms**: upload up to 5 photos per room (browse or drag and drop). Uploads are stored in a Docker volume (`roomuploads`), or in `uploads/rooms` when you run the service from IntelliJ.
 
-## License
 
-[MIT](LICENSE)
+
+
+
+
+
+docker compose up -d --build api-gateway inventory-service booking-service notification-service
+
+
+
+
+
+
+
+docker compose up -d postgres rabbitmq mailpit discovery-server auth-service inventory-service booking-service payment-service notification-service api-gateway
+
+
+
+
+
+
+
+
+
+localhost:5432
+
